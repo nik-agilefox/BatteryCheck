@@ -109,7 +109,7 @@ namespace BatteryCheck
         [DllImport("powrprof.dll")] static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid mode);
     }
 
-    /// <summary>Настройки и состояние профиля в HKCU\Software\BatteryCheck (состояние — чтобы откатить и после сбоя).</summary>
+    /// <summary>Настройки и состояние профиля в settings.json (состояние — чтобы откатить и после сбоя).</summary>
     static class ProfileStore
     {
         public static ProfileSettings LoadSettings()

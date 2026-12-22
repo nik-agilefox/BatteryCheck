@@ -4,3 +4,5 @@ logs/
 bin/
 *.lnk
 dist/
+# Настройки этого компьютера
+settings.json*

@@ -14,6 +14,14 @@ namespace BatteryCheck
         void Set(string exePath, string value);  // null — удалить
     }
 
+    /// <summary>Программа, которой назначена встроенная графика, а она всё ещё держит дискретную.</summary>
+    sealed class GpuHolder
+    {
+        public string Name;
+        public double MemMB;
+        public bool Ignores;  // уже перезапущена после смены настройки и всё равно на дискретной: настройку не слушает
+    }
+
     /// <summary>
     /// Перевод программ с дискретной видеокарты на встроенную на время «Максимальной экономии» от батареи:
     /// программам с видеопамятью на дискретной карте ставится GpuPreference=1 («Энергосбережение») в
@@ -24,6 +32,7 @@ namespace BatteryCheck
     sealed class GpuPreferenceManager
     {
         public const string PowerSaving = "1";
+        public const double HolderMB = 16;  // меньше видеопамяти — следы, а не работа на карте
         static readonly HashSet<string> Skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "dwm", "System", "csrss", "BatteryCheckGui", "BatteryCheck", "explorer",
@@ -32,6 +41,7 @@ namespace BatteryCheck
         readonly IGpuPreferenceStore store;
         readonly Func<string, string> exeOf;   // имя процесса → полный путь к exe (или null)
         readonly Dictionary<string, string> saved;  // путь → прежняя строка (null — значения не было)
+        readonly Dictionary<string, DateTime> setAt = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);  // когда настройка поставлена (или впервые замечена)
 
         public GpuPreferenceManager(IGpuPreferenceStore store, Func<string, string> exeOf, Dictionary<string, string> saved)
         {
@@ -49,7 +59,7 @@ namespace BatteryCheck
             if (processes == null) return moved;
             foreach (var p in processes)
             {
-                if (p.DgpuMemMB < 16 || Skip.Contains(p.Name)) continue;
+                if (p.DgpuMemMB < HolderMB || Skip.Contains(p.Name)) continue;
                 string exe = exeOf(p.Name);
                 if (exe == null || saved.ContainsKey(exe)) continue;
                 string cur = store.Get(exe);
@@ -60,6 +70,29 @@ namespace BatteryCheck
                 log(p.Name, Describe(cur), Describe(PowerSaving));
             }
             return moved;
+        }
+
+        /// <summary>
+        /// Кто держит дискретную карту, хотя ему назначена встроенная. Видеокарта выбирается при запуске программы: запущенной
+        /// до смены настройки нужен перезапуск; запущенная после и всё равно на дискретной настройку не слушает — её остаётся закрыть.
+        /// </summary>
+        /// <param name="startedAt">Имя процесса → когда запущен самый старый процесс с этим именем (null — неизвестно).</param>
+        public List<GpuHolder> Holders(IEnumerable<ProcessPower> processes, Func<string, DateTime?> startedAt, DateTime now)
+        {
+            var r = new List<GpuHolder>();
+            if (processes == null) return r;
+            foreach (var p in processes)
+            {
+                if (p.DgpuMemMB < HolderMB || Skip.Contains(p.Name)) continue;
+                string exe = exeOf(p.Name);
+                if (exe == null || Field(store.Get(exe), "GpuPreference") != PowerSaving) continue;
+                DateTime set;
+                if (!setAt.TryGetValue(exe, out set)) setAt[exe] = set = now;
+                var started = startedAt(p.Name);
+                r.Add(new GpuHolder { Name = p.Name, MemMB = p.DgpuMemMB, Ignores = started != null && started.Value > set });
+            }
+            r.Sort((a, b) => b.MemMB.CompareTo(a.MemMB));
+            return r;
         }
 
         /// <summary>Вернуть прежние значения тем, у кого всё ещё «Энергосбережение» (иначе пользователь поменял сам — оставить).</summary>
@@ -74,6 +107,7 @@ namespace BatteryCheck
                 log(name, Describe(PowerSaving), Describe(Field(kv.Value, "GpuPreference")));
             }
             saved.Clear();
+            setAt.Clear();
         }
 
         static string Describe(string prefOrString)

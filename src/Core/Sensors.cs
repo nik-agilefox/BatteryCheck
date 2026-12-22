@@ -55,10 +55,10 @@ namespace BatteryCheck
                 return;
             }
             sinceCollect.Restart();
-            PkgW = Read(pkg);
-            CoresW = Read(cores);
-            IgpuW = Read(igpu);
-            DramW = Read(dram);
+            PkgW = Plausible.Watts(Read(pkg), Plausible.MaxCpuW);
+            CoresW = Plausible.Watts(Read(cores), Plausible.MaxCpuW);
+            IgpuW = Plausible.Watts(Read(igpu), Plausible.MaxCpuW);
+            DramW = Plausible.Watts(Read(dram), Plausible.MaxDramW);
         }
 
         static double Read(IntPtr counter)
@@ -416,6 +416,7 @@ namespace BatteryCheck
         public double PowerW = double.NaN;
         public int UtilPct = -1;
         public int PState = -1;
+        double maxW = Plausible.MaxGpuW;
 
         NvidiaGpu() { }
 
@@ -435,6 +436,7 @@ namespace BatteryCheck
                 var gpu = new NvidiaGpu();
                 gpu.device = d;
                 gpu.Name = sb.ToString().Replace("NVIDIA GeForce ", "").Replace("NVIDIA ", "");
+                gpu.maxW = ReadMaxW(d);
                 return gpu;
             }
             catch (DllNotFoundException) { return null; }
@@ -445,11 +447,24 @@ namespace BatteryCheck
         public void Sample()
         {
             uint mw;
-            PowerW = nvmlDeviceGetPowerUsage(device, out mw) == 0 ? mw / 1000.0 : double.NaN;
+            PowerW = nvmlDeviceGetPowerUsage(device, out mw) == 0 ? Plausible.Watts(mw / 1000.0, maxW) : double.NaN;
             NvmlUtilization u;
             UtilPct = nvmlDeviceGetUtilizationRates(device, out u) == 0 ? (int)u.Gpu : -1;
             int p;
             PState = nvmlDeviceGetPerformanceState(device, out p) == 0 ? p : -1;
+        }
+
+        /// <summary>Наибольшая правдоподобная мощность: полтора предела этой карты (короткие пики бывают выше); предел неизвестен — общий.</summary>
+        static double ReadMaxW(IntPtr d)
+        {
+            try
+            {
+                uint min, max;
+                if (nvmlDeviceGetPowerManagementLimitConstraints(d, out min, out max) == 0 && max >= 10000)
+                    return Math.Min(Plausible.MaxGpuW, max / 1000.0 * 1.5);
+            }
+            catch (EntryPointNotFoundException) { }
+            return Plausible.MaxGpuW;
         }
 
         public void Dispose()
@@ -480,6 +495,9 @@ namespace BatteryCheck
 
         [DllImport(Nvml, CallingConvention = CallingConvention.Cdecl)]
         static extern int nvmlDeviceGetPowerUsage(IntPtr device, out uint milliwatts);
+
+        [DllImport(Nvml, CallingConvention = CallingConvention.Cdecl)]
+        static extern int nvmlDeviceGetPowerManagementLimitConstraints(IntPtr device, out uint minMilliwatts, out uint maxMilliwatts);
 
         [DllImport(Nvml, CallingConvention = CallingConvention.Cdecl)]
         static extern int nvmlDeviceGetUtilizationRates(IntPtr device, out NvmlUtilization utilization);

@@ -201,8 +201,9 @@ namespace BatteryCheck
         static int Uninstall()
         {
             bool modeOn = false;
-            using (var k = Registry.CurrentUser.OpenSubKey(@"Software\BatteryCheck"))
-                if (k != null) modeOn = IsOn(k.GetValue("MaxEconomy")) || IsOn(k.GetValue("Subzero"));
+            string readError, v1;
+            var saved = SettingsFile.Read(Path.Combine(Root, "settings.json"), out readError);
+            if (saved != null) modeOn = (saved.TryGetValue("MaxEconomy", out v1) && IsOn(v1)) || (saved.TryGetValue("Subzero", out v1) && IsOn(v1));
             var form = new SetupForm(
                 "Remove " + AppName,
                 (modeOn ? "⚠ Eco or Subzero mode is on. Cancel, open Battery Check and switch to Standard first: " +
@@ -229,11 +230,11 @@ namespace BatteryCheck
             if (deleteData) Registry.CurrentUser.DeleteSubKeyTree(@"Software\BatteryCheck", false);
 
             // uninstall.exe сейчас запущен и сам себя не удалит: папку уберёт cmd, когда этот процесс выйдет.
-            string keep = deleteData ? "" : Path.Combine(Root, "logs");
+            string keep = deleteData ? "" : Root;  // logs и settings.json
             string cmd = "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + Path.Combine(Root, "uninstall.exe") + "\" & rmdir /s /q \"" + BinDir + "\"" +
                          (deleteData ? " & rmdir /s /q \"" + Root + "\"" : " & rmdir \"" + Root + "\" 2>nul");
             Process.Start(new ProcessStartInfo("cmd.exe", cmd) { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
-            if (!silent) MessageBox.Show(AppName + " is removed." + (deleteData ? "" : "\nYour logs are kept in " + keep + "."), AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (!silent) MessageBox.Show(AppName + " is removed." + (deleteData ? "" : "\nYour logs and settings are kept in " + keep + "."), AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
 

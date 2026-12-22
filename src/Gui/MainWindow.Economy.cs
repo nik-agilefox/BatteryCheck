@@ -39,6 +39,7 @@ namespace BatteryCheck
             Action<string, string, string> log = (app, from, to) => ProfileHost.Log("gpu_pref", app + ": " + from, to, ProfileLogic.ByUser);
             if (!active)
             {
+                SetGpuHolders(null);
                 if (gpuPrefs.Saved.Count == 0) return;
                 gpuPrefs.RestoreAll(log);
                 Settings.SetString("GpuPrefSaved", "");
@@ -47,6 +48,7 @@ namespace BatteryCheck
             if ((DateTime.UtcNow - gpuPrefsAt).TotalSeconds < 10) return;
             gpuPrefsAt = DateTime.UtcNow;
             var moved = gpuPrefs.Update(lastSnap != null ? lastSnap.Processes : null, log);
+            SetGpuHolders(gpuPrefs.Holders(lastSnap != null ? lastSnap.Processes : null, OldestStart, DateTime.Now));
             if (moved.Count == 0) return;
             Settings.SetString("GpuPrefSaved", GpuPreferenceManager.Serialize(gpuPrefs.Saved));
             string apps = string.Join(", ", moved);
@@ -72,6 +74,8 @@ namespace BatteryCheck
             economyTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             economyTimer.Tick += (s, e) =>
             {
+                // До первого замера питание неизвестно: «не от батареи» здесь вернуло бы программы на NVIDIA при каждом запуске в Eco.
+                if (lastSnap == null) return;
                 bool active = economyOn && Sampler.SavingApplies(lastSnap);  // ноутбук от батареи или ПК без неё
                 UpdateGpuPreferences(active && HasBattery);  // на ПК монитор обычно на видеокарте: перевод программ на встроенную только мешает
                 if (!active && (bgEfficiency == null || !bgEfficiency.Active)) return;
@@ -228,10 +232,6 @@ namespace BatteryCheck
             });
         }
 
-        /// <summary>
-        /// После окна UAC (защищённый рабочий стол) WPF может не перерисовать окно, пока его не тронуть: перерисовать
-        /// сразу и ещё дважды с задержкой, заново выставив переключатель.
-        /// </summary>
         /// <summary>Заголовок окна (виден на панели задач): «12❄ Battery Check» — мощность и значок режима.</summary>
         void UpdateTitle()
         {
@@ -242,6 +242,10 @@ namespace BatteryCheck
             if (Title != title) Title = title;
         }
 
+        /// <summary>
+        /// После окна UAC (защищённый рабочий стол) WPF может не перерисовать окно, пока его не тронуть: перерисовать
+        /// сразу и ещё дважды с задержкой, заново выставив переключатель.
+        /// </summary>
         void ForceRepaint()
         {
             InvalidateVisual();

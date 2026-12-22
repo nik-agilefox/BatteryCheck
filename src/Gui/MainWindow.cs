@@ -194,16 +194,18 @@ namespace BatteryCheck
         {
             var root = new Grid { Margin = new Thickness(20, 16, 20, 14) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                     // заголовок
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                     // полоса с советом (обычно скрыта)
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                     // плитки
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 310 }); // график
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                     // карточки
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });                     // подвал
 
             Add(root, BuildHeader(), 0);
-            Add(root, BuildTiles(), 1);
-            Add(root, BuildChartCard(), 2);
-            Add(root, BuildCards(), 3);
-            Add(root, BuildFooter(), 4);
+            Add(root, BuildBanner(), 1);
+            Add(root, BuildTiles(), 2);
+            Add(root, BuildChartCard(), 3);
+            Add(root, BuildCards(), 4);
+            Add(root, BuildFooter(), 5);
             return root;
         }
 
@@ -561,6 +563,7 @@ namespace BatteryCheck
             var info = snap.Info;
             bool rel = info.IsRelative;
             double totalW = LastTotalW;
+            UpdateBanner();
 
             // Заголовок и состояние питания
             var model = new System.Collections.Generic.List<string>();

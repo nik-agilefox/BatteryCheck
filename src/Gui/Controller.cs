@@ -173,16 +173,8 @@ namespace BatteryCheck
         /// <summary>Подсказку о работе в фоне показываем один раз.</summary>
         static bool HintShown
         {
-            get
-            {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\BatteryCheck"))
-                    return k != null && k.GetValue("TrayHintShown") != null;
-            }
-            set
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\BatteryCheck"))
-                    k.SetValue("TrayHintShown", value ? 1 : 0);
-            }
+            get { return Settings.GetDouble("TrayHintShown", 0) != 0; }
+            set { Settings.SetDouble("TrayHintShown", value ? 1 : 0); }
         }
     }
 }

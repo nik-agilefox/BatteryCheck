@@ -273,7 +273,9 @@ namespace BatteryCheck
                 }
                 if (account) energyLog.AddBattery(cur.Time, total * window / 3600, window);
                 list.Sort((a, b) => b.PowerW.CompareTo(a.PowerW));
-                if (list.Count > ProcessesKept) list.RemoveRange(ProcessesKept, list.Count - ProcessesKept);
+                // Держатели видеопамяти на NVIDIA остаются и за пределом: без нагрузки у них 0 Вт, но карту не отпускают они.
+                for (int i = list.Count - 1; i >= ProcessesKept; i--)
+                    if (list[i].DgpuMemMB < GpuPreferenceManager.HolderMB) list.RemoveAt(i);
                 procLatest = list;
                 procAttributed = attributed;
                 procUnattributed = Math.Max(0, total - attributed);

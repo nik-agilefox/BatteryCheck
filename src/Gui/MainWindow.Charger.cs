@@ -21,8 +21,9 @@ namespace BatteryCheck
         static readonly int[] ChargerRatings = { 65, 90, 100, 120, 135, 150, 180, 200, 230, 240, 280, 300, 330 };
 
         double chargerManualW = Settings.GetDouble("ChargerW", 0);           // 0 — оценивать автоматически
-        double chargerPeakW = Settings.GetDouble("ChargerPeakW", double.NaN);  // наибольший вход от блока (сглаженный)
-        double savedPeakW = Settings.GetDouble("ChargerPeakW", double.NaN);
+        // Наибольший вход от блока (сглаженный). Сохранённый до 22.12 мог быть испорчен мусором датчиков (583 548 Вт) — такой не берём.
+        double chargerPeakW = Plausible.Watts(Settings.GetDouble("ChargerPeakW", double.NaN), Plausible.MaxAdapterW);
+        double savedPeakW = Plausible.Watts(Settings.GetDouble("ChargerPeakW", double.NaN), Plausible.MaxAdapterW);
         double restRefW = Settings.GetDouble("RestW", double.NaN);             // «остальное», измеренное от батареи
         DateTime restRefAt = DateTime.MinValue, restSavedAt = DateTime.MinValue, lastTrack = DateTime.MinValue;
         readonly Ema inputEma = new Ema(10);  // пик считаем по сглаженному входу, чтобы короткий всплеск не завышал оценку
@@ -59,7 +60,7 @@ namespace BatteryCheck
             {
                 inputEma.Add(total, dt);
                 double smooth = inputEma.Value;
-                if (!double.IsNaN(smooth) && (double.IsNaN(chargerPeakW) || smooth > chargerPeakW))
+                if (smooth <= Plausible.MaxAdapterW && (double.IsNaN(chargerPeakW) || smooth > chargerPeakW))
                 {
                     chargerPeakW = smooth;
                     if (double.IsNaN(savedPeakW) || smooth > savedPeakW + 1)

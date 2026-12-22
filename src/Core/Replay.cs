@@ -101,8 +101,10 @@ namespace BatteryCheck
                             Voltage = UInt(c, iVolt, 0xFFFFFFFF),
                             Rate = Int(c, iRate, int.MinValue),
                         },
-                        CpuPkgW = Num(c, iPkg), CpuCoresW = Num(c, iCores), IgpuW = Num(c, iIgpu), DramW = Num(c, iDram),
-                        GpuW = Num(c, iGpu),
+                        // В логах до 22.12.2026 невозможные показания датчиков не отсеяны
+                        CpuPkgW = Plausible.Watts(Num(c, iPkg), Plausible.MaxCpuW), CpuCoresW = Plausible.Watts(Num(c, iCores), Plausible.MaxCpuW),
+                        IgpuW = Plausible.Watts(Num(c, iIgpu), Plausible.MaxCpuW), DramW = Plausible.Watts(Num(c, iDram), Plausible.MaxDramW),
+                        GpuW = Plausible.Watts(Num(c, iGpu), Plausible.MaxGpuW),
                         GpuUtil = Int(c, iUtil, -1), GpuPState = Int(c, iP, -1), GpuDState = Int(c, iD, -1),
                         Displays = Int(c, iDisp, -1), DisplaysOnGpu = Int(c, iDispGpu, -1),
                         IdleS = Num(c, iIdle), BrightnessPct = Int(c, iBright, -1), ScreenW = Num(c, iScreen), GpuDisabled = Str(c, iDisabled) == "1", DeepSleepPct = Num(c, iC3), TimerMs = Num(c, iTimer),

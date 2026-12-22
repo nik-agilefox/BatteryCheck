@@ -11,6 +11,7 @@ namespace BatteryCheck
     /// <summary>
     /// Уведомления по делу, только от батареи; каждый тип — не чаще раза в RepeatMinutes:
     /// <list type="bullet">
+    /// <item>high — 3 минуты подряд такой расход, что полной батареи не хватит и на полтора часа, — и во время работы;</item>
     /// <item>drain — 10 минут без ввода, а расход больше 1,5 простоя этой машины; виновник — видеокарта, программа или процессор;</item>
     /// <item>gpu — дискретная видеокарта не спит 5 минут без серьёзной нагрузки (игра — не сюрприз);</item>
     /// <item>monitor — внешний монитор на дискретной видеокарте (раз за разряд);</item>
@@ -20,13 +21,15 @@ namespace BatteryCheck
     sealed class Notifier
     {
         public const double RepeatMinutes = 30, DrainMinutes = 10, DrainFactor = 1.5, GpuAwakeMinutes = 5, BusyGpuPct = 30;
+        public const int HighMinutes = 3;
+        public const double HighRuntimeH = 1.5, HighFallbackW = 50, HighMinW = 25;
         static readonly int[] LowThresholds = { 20, 10 };
 
         sealed class Minute
         {
             public DateTime T;
             public int N, AwakeN;
-            public double SumW;
+            public double SumW, SumCpu, SumGpu;
             public bool AllDischarging = true, Input;
         }
 
@@ -34,7 +37,7 @@ namespace BatteryCheck
         readonly Dictionary<string, DateTime> lastShown = new Dictionary<string, DateTime>();
         readonly HashSet<int> lowShown = new HashSet<int>();
         DateTime? gpuAwakeSince;
-        bool monitorShown;
+        bool monitorShown, highShown;
 
         /// <param name="suppressed">Не уведомлять сейчас (идёт замер экрана); учёт продолжается.</param>
         public Notice Check(Snapshot snap, Baseline baseline, DateTime now, bool suppressed)
@@ -44,7 +47,7 @@ namespace BatteryCheck
             Record(s);
             if (!b.Discharging)
             {
-                if (b.OnLine) { lowShown.Clear(); monitorShown = false; }
+                if (b.OnLine) { lowShown.Clear(); monitorShown = highShown = false; }
                 gpuAwakeSince = null;
                 return null;
             }
@@ -66,6 +69,21 @@ namespace BatteryCheck
                             Fmt.W(snap.BatteryAvgW), Fmt.Hours(snap.HoursLeft)),
                     };
                 }
+
+            // Большой расход — и когда за ноутбуком работают (14.12: 70 Вт, две трети батареи за 44 минуты, и ни одного уведомления).
+            // Один раз за эпизод: снова — только если расход успел упасть.
+            double highLimit = HighLimit(snap), hw, hcpu, hgpu;
+            if (Average(now, HighMinutes, m => true, out hw, out hcpu, out hgpu))
+            {
+                if (hw < highLimit * 0.7) highShown = false;
+                else if (hw >= highLimit && !highShown && CanShow("high", now))
+                {
+                    highShown = true;
+                    lastShown["drain"] = now;
+                    if (hgpu >= 5) lastShown["gpu"] = now;  // видеокарта уже названа здесь
+                    return Show("high", now, string.Format(L.T("High battery drain: {0}", "Велика витрата батареї: {0}"), Fmt.W(hw)), HighText(snap, hw, hcpu, hgpu));
+                }
+            }
 
             if (s.GpuDisabled && CanShow("gpu_disabled", now))
                 return Show("gpu_disabled", now, L.T("Discrete GPU is disabled", "Дискретну відеокарту вимкнено"),
@@ -126,30 +144,73 @@ namespace BatteryCheck
             if (double.IsNaN(w)) { m.AllDischarging = false; return; }
             m.N++;
             m.SumW += w;
+            if (!double.IsNaN(s.CpuPkgW)) m.SumCpu += s.CpuPkgW;
+            if (!double.IsNaN(s.GpuW)) m.SumGpu += s.GpuW;
             if (s.GpuDState >= 0 && s.GpuDState != 3) m.AwakeN++;
             if (!double.IsNaN(s.IdleS) && s.IdleS < 60) m.Input = true;
+        }
+
+        /// <summary>Последние count законченных минут подряд — все от батареи и подходят под условие; иначе null.</summary>
+        List<Minute> LastMinutes(DateTime now, int count, Func<Minute, bool> ok)
+        {
+            var r = new List<Minute>();
+            DateTime expect = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(-1);
+            for (int i = minutes.Count - 1; i >= 0 && r.Count < count; i--)
+            {
+                var m = minutes[i];
+                if (m.T > expect) continue;            // текущая, незаконченная минута
+                if (m.T != expect || !m.AllDischarging || m.N < 2 || !ok(m)) return null;
+                r.Add(m);
+                expect = expect.AddMinutes(-1);
+            }
+            return r.Count == count ? r : null;
+        }
+
+        bool Average(DateTime now, int count, Func<Minute, bool> ok, out double w, out double cpu, out double gpu)
+        {
+            w = cpu = gpu = 0;
+            var last = LastMinutes(now, count, ok);
+            if (last == null) return false;
+            int n = 0;
+            foreach (var m in last) { n += m.N; w += m.SumW; cpu += m.SumCpu; gpu += m.SumGpu; }
+            w /= n; cpu /= n; gpu /= n;
+            return true;
         }
 
         /// <summary>Последние DrainMinutes законченных минут подряд — от батареи и без ввода; средний расход и доля времени без сна видеокарты.</summary>
         bool QuietDrain(DateTime now, out double w, out double awakeShare)
         {
             w = awakeShare = 0;
-            int need = (int)DrainMinutes, n = 0, samples = 0, awake = 0;
-            double sum = 0;
-            DateTime expect = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddMinutes(-1);
-            for (int i = minutes.Count - 1; i >= 0 && n < need; i--)
-            {
-                var m = minutes[i];
-                if (m.T > expect) continue;            // текущая, незаконченная минута
-                if (m.T != expect || !m.AllDischarging || m.Input || m.N < 2) return false;
-                sum += m.SumW; samples += m.N; awake += m.AwakeN;
-                n++;
-                expect = expect.AddMinutes(-1);
-            }
-            if (n < need) return false;
-            w = sum / samples;
-            awakeShare = (double)awake / samples;
+            var last = LastMinutes(now, (int)DrainMinutes, m => !m.Input);
+            if (last == null) return false;
+            int n = 0, awake = 0;
+            foreach (var m in last) { n += m.N; w += m.SumW; awake += m.AwakeN; }
+            w /= n;
+            awakeShare = (double)awake / n;
             return true;
+        }
+
+        static double FullWh(Snapshot snap)
+        {
+            return snap.Info != null && !snap.Info.IsRelative && snap.Info.FullChargedCapacity > 0 ? snap.Info.FullChargedCapacity / 1000.0 : double.NaN;
+        }
+
+        /// <summary>«Большой» расход — для батареи этой ёмкости: полной не хватит на HighRuntimeH часов.</summary>
+        static double HighLimit(Snapshot snap)
+        {
+            double full = FullWh(snap);
+            return double.IsNaN(full) ? HighFallbackW : Math.Max(HighMinW, full / HighRuntimeH);
+        }
+
+        static string HighText(Snapshot snap, double w, double cpu, double gpu)
+        {
+            double full = FullWh(snap);
+            string text = double.IsNaN(full) ? "" : string.Format(L.T("A full battery would last {0}. ", "Повної батареї вистачить на {0}. "), Fmt.Hours(full / w));
+            text += string.Format(L.T("CPU {0}, NVIDIA {1}. ", "Процесор {0}, NVIDIA {1}. "), Fmt.W(cpu), Fmt.W(gpu));
+            var top = TopProcess(snap);
+            if (top != null && top.PowerW >= 3) text += string.Format(L.T("Most: {0} ({1}).", "Найбільше: {0} ({1})."), top.Name, Fmt.W(top.PowerW));
+            else if (gpu >= 5) text += Holders(snap) ?? Culprit(ActiveWake(snap));
+            return text;
         }
 
         static GpuWake ActiveWake(Snapshot snap)

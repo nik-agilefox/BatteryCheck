@@ -481,59 +481,24 @@ namespace BatteryCheck
 
         static ChartMode LoadChartMode()
         {
-            try
-            {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\BatteryCheck"))
-                {
-                    string v = k == null ? null : k.GetValue("ChartMode") as string;
-                    return v == "processes" ? ChartMode.Processes : v == "history" ? ChartMode.History : v == "advice" ? ChartMode.Advice : v == "optimize" ? ChartMode.Optimize : ChartMode.Components;
-                }
-            }
-            catch (Exception)
-            {
-                return ChartMode.Components;
-            }
+            string v = Settings.GetString("ChartMode", "");
+            return v == "processes" ? ChartMode.Processes : v == "history" ? ChartMode.History : v == "advice" ? ChartMode.Advice : v == "optimize" ? ChartMode.Optimize : ChartMode.Components;
         }
 
         static double LoadChartWindow()
         {
-            try
-            {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\BatteryCheck"))
-                {
-                    object v = k == null ? null : k.GetValue("ChartWindow");
-                    if (v is int && Array.IndexOf(PowerChart.Windows, (double)(int)v) >= 0) return (int)v;
-                }
-            }
-            catch (Exception)
-            {
-            }
-            return 600;
+            double v = Settings.GetDouble("ChartWindow", 600);
+            return Array.IndexOf(PowerChart.Windows, v) >= 0 ? v : 600;
         }
 
         static void SaveChartWindow(double seconds)
         {
-            try
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\BatteryCheck"))
-                    k.SetValue("ChartWindow", (int)seconds, RegistryValueKind.DWord);
-            }
-            catch (Exception)
-            {
-            }
+            Settings.SetDouble("ChartWindow", seconds);
         }
 
         static void SaveChartMode(ChartMode m)
         {
-            try
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\BatteryCheck"))
-                    k.SetValue("ChartMode", m == ChartMode.Processes ? "processes" : m == ChartMode.History ? "history" : m == ChartMode.Advice ? "advice" : m == ChartMode.Optimize ? "optimize" : "components");
-            }
-            catch (Exception)
-            {
-                // Не запомнили — не страшно.
-            }
+            Settings.SetString("ChartMode", m == ChartMode.Processes ? "processes" : m == ChartMode.History ? "history" : m == ChartMode.Advice ? "advice" : m == ChartMode.Optimize ? "optimize" : "components");
         }
     }
 

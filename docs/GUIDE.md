@@ -153,7 +153,7 @@ The switch in the header. The mode is remembered; the accent color shows which o
 **🍃 Eco** — on battery:
 - in the active power plan’s **battery values** (no administrator rights for a user plan): **processor boost off** (no frequency spikes — the main source of heat), **energy performance preference 100** for P- and E-cores, **Windows Energy saver at any charge**;
 - **background apps in efficiency mode** (EcoQoS + low priority, re-applied every 10 s), except the active window with all processes of that app and their children (switch windows — it is lifted at once), Battery Check itself, the Windows shell and the exclusions in `rules.json` (players, call apps, assistants). Processes that were already in efficiency mode are left alone;
-- **apps found on the discrete GPU** are switched to the integrated graphics from their next start (Settings → Display → Graphics, `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`); the previous values are restored when Eco is off.
+- **apps found on the discrete GPU** are switched to the integrated graphics from their next start (Settings → Display → Graphics, `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`); the previous values are restored when Eco is off. A GPU is chosen when an app starts, so while such apps keep the NVIDIA GPU awake, a strip under the header lists which to restart — and which stay on NVIDIA even after a restart.
 
 Plugged in, nothing changes. Switching back to Standard restores the previous values — except the ones you changed yourself in the meantime. Every change goes to `logs\actions.csv`.
 
@@ -242,6 +242,7 @@ On battery only, as Windows notifications from the tray icon; clicking opens the
 
 | When | What it says |
 |---|---|
+| 3 minutes in a row, also while you work, the draw is so high that a full battery would not last 1.5 hours (51 W for 76 Wh) | the draw, how long a full battery would last, CPU and NVIDIA power and the app with the highest draw; once per episode |
 | 10 minutes without keyboard or mouse input while the draw is above 1.5 × idle | the draw, the idle value and the likely culprit: the discrete GPU (with the cause from the wake log), otherwise the app with the highest draw, otherwise the CPU vs its idle |
 | The discrete GPU has been awake for 5 minutes with no load above 30 % (a game is not a reason) | for how long, its power, the cause and the app holding its memory |
 | An external monitor is on the discrete GPU | once per discharge |
@@ -379,7 +380,7 @@ All in the `logs` folder next to `bin`: CSV, comma-separated, decimal point, UTF
 
 ## Settings
 
-Stored in `HKCU\Software\BatteryCheck`: language, chart mode and period, charger rating, last measured rest, screen measurement, power mode and the values it saved for restoring, profile settings and state, notification and process-analysis switches. Uninstalling keeps them unless you choose to delete your data.
+Stored in `settings.json` next to the `logs` folder (the previous version in `settings.json.bak`); on the first start they are copied from `HKCU\Software\BatteryCheck`, where older versions kept them: language, chart mode and period, charger rating, last measured rest, screen measurement, power mode and the values it saved for restoring, profile settings and state, notification and process-analysis switches. Uninstalling keeps them unless you choose to delete your data.
 
 ---
 

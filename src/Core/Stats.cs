@@ -34,6 +34,18 @@ namespace BatteryCheck
         }
     }
 
+    /// <summary>
+    /// Отсев невозможных показаний: NVML и счётчики RAPL изредка отдают мусор — в логах за октябрь–декабрь 2026 до 923 710 Вт
+    /// у видеокарты и 1 399 Вт у процессора. Одно такое число навсегда портило пик блока питания, средние и энергию программ.
+    /// </summary>
+    static class Plausible
+    {
+        public const double MaxCpuW = 600, MaxDramW = 200, MaxGpuW = 1000, MaxAdapterW = 500;
+
+        /// <summary>Мощность, если она возможна, иначе NaN — «нет данных» (а не ноль и не предел).</summary>
+        public static double Watts(double w, double max) { return w >= 0 && w <= max ? w : double.NaN; }
+    }
+
     /// <summary>Экспоненциальное скользящее среднее с постоянной времени tau (с).</summary>
     sealed class Ema
     {

@@ -35,6 +35,6 @@ rem without it Windows treats an exe named *Setup* as an installer and asks for 
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll ^
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll ^
     /resource:bin\BatteryCheckGui.exe,payload.BatteryCheckGui.exe /resource:bin\BatteryCheck.exe,payload.BatteryCheck.exe ^
-    src\Setup\*.cs src\Core\AppInfo.cs src\Gui\Updater.cs
+    src\Setup\*.cs src\Core\AppInfo.cs src\Core\Settings.cs src\Gui\Updater.cs
 if errorlevel 1 exit /b 1
 echo Built: bin\BatteryCheckSetup.exe

@@ -45,7 +45,7 @@ Copy-Item "bin\BatteryCheckSetup.exe" $setup -Force
 # 4. Коммит, тег, релиз
 if (& $git status --porcelain $info) {
     & $git add $info
-    & $git commit -q -m "Release v$Version" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+    & $git commit -q -m "Release v$Version" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 }
 & $git tag "v$Version"
 & $git push -q origin HEAD --tags

@@ -7,7 +7,7 @@ namespace BatteryCheck
 {
     /// <summary>
     /// Языки интерфейса: английский (по умолчанию) и украинский. Строки — парами прямо в коде: L.T("Battery", "Батарея"),
-    /// поэтому перевод виден рядом с местом использования. Выбор хранится в HKCU\Software\BatteryCheck\Language.
+    /// поэтому перевод виден рядом с местом использования. Выбор хранится в settings.json (Language).
     /// Числа форматируются по языку: en-US (23.4 W) или uk-UA (23,4 Вт).
     /// </summary>
     static class L
@@ -42,27 +42,12 @@ namespace BatteryCheck
         /// <summary>Сохранённый язык; по умолчанию — английский.</summary>
         public static bool LoadSaved()
         {
-            try
-            {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\BatteryCheck"))
-                    return k != null && (k.GetValue("Language") as string) == "ua";
-            }
-            catch (Exception)
-            {
-                return false;
-            }
+            return Settings.GetString("Language", "en") == "ua";
         }
 
         public static void Save()
         {
-            try
-            {
-                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\BatteryCheck"))
-                    k.SetValue("Language", Ua ? "ua" : "en");
-            }
-            catch (Exception)
-            {
-            }
+            Settings.SetString("Language", Ua ? "ua" : "en");
         }
     }
 }

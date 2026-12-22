@@ -69,6 +69,11 @@ namespace BatteryCheck
                 T("Quiet minutes: apps while the user is away, minutes with input excluded", QuietProcessesFlow),
                 T("Notify: low battery once per threshold per discharge", NotifyLow),
                 T("Notify: drain while away, not with input, not twice in 30 min", NotifyDrain),
+                T("Notify: high drain while the laptop is in use, once per episode, names the app", NotifyHigh),
+                T("Settings file: round trip, removal, import once", SettingsRoundTrip),
+                T("Settings file: a damaged file falls back to the copy and is kept aside", SettingsDamaged),
+                T("Sensors: impossible power readings are dropped, also from old logs", ImpossiblePower),
+                T("GPU preference: who needs a restart and who ignores the setting", GpuHolders),
                 T("Notify: GPU awake 5 min without load; busy GPU is not reported", NotifyGpu),
                 T("Notify: external monitor once per discharge", NotifyMonitor),
                 T("Notify: disabled discrete GPU on battery", NotifyGpuDisabled),
@@ -1019,6 +1024,105 @@ namespace BatteryCheck
             Equal(Run(busy, b, T0, 12 * 60, i => Snap(T0.AddSeconds(i), 20, 80, 3, i % 300 == 0 ? 5 : 600)).Count, 0, "user input breaks the quiet stretch");
             var normal = new Notifier();
             Equal(Run(normal, b, T0, 12 * 60, i => Snap(T0.AddSeconds(i), 13, 80)).Count, 0, "1.3× idle is fine");
+        }
+
+        static void NotifyHigh()
+        {
+            Func<int, double, Snapshot> work = (i, w) =>   // за ноутбуком работают: ввод только что
+            {
+                var s = Snap(T0.AddSeconds(i), w, 60, 0, 1);
+                s.Info = new BatteryInfo { FullChargedCapacity = 76000 };
+                s.Sample.GpuW = 40;
+                s.Processes = new List<ProcessPower> { new ProcessPower { Name = "Figma", PowerW = 38, DgpuMemMB = 4400 } };
+                return s;
+            };
+            var n = new Notifier();
+            var shown = Run(n, null, T0, 20 * 60, i => work(i, 70));   // 14.12: 70 Вт, полной батареи — на 1 ч 05 мин
+            Equal(shown.Count, 1, "one notice per episode, and no second one about the GPU");
+            Equal(shown[0].Kind, "high", "kind");
+            Check(shown[0].Text.Contains("Figma") && shown[0].Text.Contains("40.0 W"), "names the app and the GPU: " + shown[0].Text);
+            Run(n, null, T0.AddMinutes(20), 10 * 60, i => work(1200 + i, 20));
+            Equal(Run(n, null, T0.AddMinutes(31), 5 * 60, i => work(1860 + i, 70)).FindAll(x => x.Kind == "high").Count, 1, "a new episode is reported again");
+            Equal(Run(new Notifier(), null, T0, 20 * 60, i => work(i, 45)).FindAll(x => x.Kind == "high").Count, 0, "45 W on 76 Wh is not high");
+            Equal(Run(new Notifier(), null, T0, 10 * 60, i => work(i, i % 180 < 60 ? 90 : 20)).FindAll(x => x.Kind == "high").Count, 0, "short peaks are not high");
+        }
+
+        static string SettingsPath(string name)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "bc_tests", "settings_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(dir);
+            return Path.Combine(dir, name);
+        }
+
+        static void SettingsRoundTrip()
+        {
+            string path = SettingsPath("settings.json");
+            int imports = 0;
+            Func<Dictionary<string, string>> import = () => { imports++; return new Dictionary<string, string> { { "Language", "ua" } }; };
+            var s = new SettingsFile(path, import);
+            Equal(s.Get("Language"), "ua", "imported");
+            s.Set("GpuPrefSaved", "{\"C:\\\\a\\\\Figma.exe\":null}");
+            s.Set("Текст", "«ї» \"x\"\n");
+            s.Set("Language", null);
+            var again = new SettingsFile(path, import);
+            Equal(imports, 1, "import only when there is no file");
+            Equal(again.Get("GpuPrefSaved"), "{\"C:\\\\a\\\\Figma.exe\":null}", "nested JSON");
+            Equal(again.Get("Текст"), "«ї» \"x\"\n", "quotes, newline, Cyrillic");
+            Equal(again.Get("Language"), null, "removed");
+            Equal(again.Error, null, "no error");
+        }
+
+        static void SettingsDamaged()
+        {
+            string path = SettingsPath("settings.json");
+            var s = new SettingsFile(path, null);
+            s.Set("a", "1");
+            s.Set("a", "2");   // в копии — a = 1
+            File.WriteAllText(path, "{ \"a\": ");
+            var r = new SettingsFile(path, () => { Fail("import must not run when there is a copy"); return null; });
+            Equal(r.Get("a"), "1", "from the copy");
+            Check(File.Exists(path + ".broken"), "damaged file kept");
+            Equal(new SettingsFile(path, null).Get("a"), "1", "restored on disk");
+        }
+
+        static void ImpossiblePower()
+        {
+            Check(double.IsNaN(Plausible.Watts(923710, Plausible.MaxGpuW)), "923 710 W");
+            Check(double.IsNaN(Plausible.Watts(-1, Plausible.MaxCpuW)), "negative");
+            Check(double.IsNaN(Plausible.Watts(double.NaN, Plausible.MaxCpuW)), "NaN stays NaN");
+            Equal(Plausible.Watts(45.5, Plausible.MaxCpuW), 45.5, "normal");
+            var replay = new LogReplay();
+            string path = SettingsPath("battery_x.csv");
+            File.WriteAllLines(path, new[]
+            {
+                "time,on_ac,charging,discharging,cpu_pkg_w,dgpu_w",
+                "2026-12-16T04:44:11.869,1,0,0,19.6,23894.706",
+                "2026-11-08T19:51:34.744,1,0,0,1398.856,11.5",
+            });
+            replay = LogReplay.Load(path);
+            var a = replay.Next().Sample;
+            var b = replay.Next().Sample;
+            if (a.Time > b.Time) { var t = a; a = b; b = t; }
+            Check(double.IsNaN(a.CpuPkgW) && a.GpuW == 11.5, "CPU glitch dropped, GPU kept");
+            Check(b.CpuPkgW == 19.6 && double.IsNaN(b.GpuW), "GPU glitch dropped, CPU kept");
+        }
+
+        static void GpuHolders()
+        {
+            var store = new FakePrefs();
+            var m = new GpuPreferenceManager(store, n => @"C:\a\" + n + ".exe", null);
+            var procs = new List<ProcessPower>
+            {
+                new ProcessPower { Name = "Figma", DgpuMemMB = 178 }, new ProcessPower { Name = "Resolve", DgpuMemMB = 900 }, new ProcessPower { Name = "dwm", DgpuMemMB = 400 },
+            };
+            Equal(m.Holders(procs, n => T0, T0).Count, 0, "no setting — nothing to restart for");
+            m.Update(procs, (a, b, c) => { });
+            var h = m.Holders(procs, n => T0.AddHours(-1), T0);
+            Equal(h.Count, 2, "both hold the GPU, dwm is skipped");
+            Check(!h[0].Ignores && !h[1].Ignores, "started before the change — need a restart");
+            h = m.Holders(procs, n => n == "Resolve" ? T0.AddMinutes(5) : T0.AddHours(-1), T0.AddMinutes(6));
+            Check(h[0].Name == "Resolve" && h[0].Ignores, "restarted and still on NVIDIA — ignores the setting");
+            Check(!h[1].Ignores, "Figma was not restarted");
         }
 
         static void NotifyGpu()

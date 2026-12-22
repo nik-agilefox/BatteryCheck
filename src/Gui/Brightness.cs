@@ -76,22 +76,19 @@ namespace BatteryCheck
         {
             try
             {
-                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\BatteryCheck"))
+                string s = Settings.GetString("ScreenModel", null);
+                if (string.IsNullOrEmpty(s)) return null;
+                var parts = s.Split('|');
+                var m = new ScreenModel();
+                DateTime.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out m.MeasuredAt);
+                foreach (var p in parts[1].Split(';'))
                 {
-                    var s = k == null ? null : k.GetValue("ScreenModel") as string;
-                    if (string.IsNullOrEmpty(s)) return null;
-                    var parts = s.Split('|');
-                    var m = new ScreenModel();
-                    DateTime.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out m.MeasuredAt);
-                    foreach (var p in parts[1].Split(';'))
-                    {
-                        var kv = p.Split(':');
-                        m.Points[int.Parse(kv[0], CultureInfo.InvariantCulture)] = double.Parse(kv[1], CultureInfo.InvariantCulture);
-                    }
-                    double panel;
-                    if (parts.Length > 2 && double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out panel)) m.PanelW = panel;
-                    return m.Points.Count >= 2 ? m : null;
+                    var kv = p.Split(':');
+                    m.Points[int.Parse(kv[0], CultureInfo.InvariantCulture)] = double.Parse(kv[1], CultureInfo.InvariantCulture);
                 }
+                double panel;
+                if (parts.Length > 2 && double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out panel)) m.PanelW = panel;
+                return m.Points.Count >= 2 ? m : null;
             }
             catch (Exception)
             {
@@ -103,15 +100,8 @@ namespace BatteryCheck
         {
             var pts = new List<string>();
             foreach (var kv in Points) pts.Add(kv.Key.ToString(CultureInfo.InvariantCulture) + ":" + kv.Value.ToString("0.###", CultureInfo.InvariantCulture));
-            try
-            {
-                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\BatteryCheck"))
-                    k.SetValue("ScreenModel", MeasuredAt.ToString("s", CultureInfo.InvariantCulture) + "|" + string.Join(";", pts) +
-                        (double.IsNaN(PanelW) ? "" : "|" + PanelW.ToString("0.###", CultureInfo.InvariantCulture)));
-            }
-            catch (Exception)
-            {
-            }
+            Settings.SetString("ScreenModel", MeasuredAt.ToString("s", CultureInfo.InvariantCulture) + "|" + string.Join(";", pts) +
+                (double.IsNaN(PanelW) ? "" : "|" + PanelW.ToString("0.###", CultureInfo.InvariantCulture)));
         }
     }
 }
