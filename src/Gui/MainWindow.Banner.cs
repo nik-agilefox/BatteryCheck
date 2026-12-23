@@ -8,7 +8,8 @@ namespace BatteryCheck
 {
     /// <summary>
     /// Полоса под заголовком — одно дело, которое может сделать только пользователь; дел нет — полосы нет. По важности:
-    /// настройки не сохраняются; в Eco/Subzero видеокарту держат программы, которым нужен перезапуск; предложение автозапуска.
+    /// настройки не сохраняются; Subzero сброшен перезагрузкой; в Eco/Subzero видеокарту держат программы, которым нужен
+    /// перезапуск; предложение автозапуска.
     /// </summary>
     sealed partial class MainWindow
     {
@@ -56,6 +57,11 @@ namespace BatteryCheck
             if (banner == null) return;
             if (Settings.Error != null)
                 ShowBanner("settings", string.Format(L.T("Settings are not being saved to {0}: {1}", "Налаштування не зберігаються у {0}: {1}"), Settings.FilePath, Settings.Error));
+            else if (subzeroLost)
+                ShowBanner("subzero", L.T("After the restart the services stopped by Subzero are running again, so the mode is Eco now.",
+                                          "Після перезавантаження служби, зупинені Subzero, знову працюють, тож режим тепер Eco."),
+                    BannerButton(L.T("Turn on Subzero", "Увімкнути Subzero"), () => { SetMode(ModeSubzero); UpdateBanner(); }),
+                    BannerButton(L.T("Stay in Eco", "Лишити Eco"), () => { subzeroLost = false; UpdateBanner(); }));
             else if (gpuHolders != null && lastSnap != null && lastSnap.Sample.GpuDState == 0 && HoldersKey(gpuHolders) != holdersDismissed)
             {
                 string key = HoldersKey(gpuHolders);

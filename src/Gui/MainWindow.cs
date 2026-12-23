@@ -519,7 +519,7 @@ namespace BatteryCheck
         {
             footerNote = text;
             footerNoteUntil = DateTime.UtcNow.AddSeconds(30);
-            footerText.Text = text;
+            if (footerText != null) footerText.Text = text;  // в конструкторе разметки ещё нет: строку покажет первый замер
         }
 
         public void ShowSnapshot(Snapshot snap)

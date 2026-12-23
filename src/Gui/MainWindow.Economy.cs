@@ -103,10 +103,10 @@ namespace BatteryCheck
             subzeroOn = false;
             subzeroStopped.Clear();
             SaveSubzero();
-            if (running.Count > 0)
-                ShowNote(L.T("The services stopped by Subzero are running again (after a restart) — the mode is Eco now. Select Subzero to stop them again.",
-                             "Служби, зупинені Subzero, знову працюють (після перезапуску) — режим тепер Eco. Виберіть Subzero, щоб зупинити їх знову."));
+            subzeroLost = running.Count > 0;
         }
+
+        bool subzeroLost;  // Subzero сбросился перезагрузкой: предложить включить снова (полоса под заголовком)
 
         void SaveSubzero()
         {
@@ -148,6 +148,7 @@ namespace BatteryCheck
 
         void SetMode(int target)
         {
+            subzeroLost = false;  // пользователь выбрал режим сам
             if (modeBusy || target == CurrentMode) { UpdateEconomyButton(); return; }
             // Схема питания: Eco и Subzero — экономичные значения, Стандарт — прежние.
             if (target >= ModeEco && !economyOn) SetEconomy(true);
